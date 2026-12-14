@@ -1,0 +1,33 @@
+"""Application factory for the secure REST API."""
+
+from __future__ import annotations
+
+from flask import Flask
+
+from secure_rest_api.config import Config
+from secure_rest_api.extensions import db
+from secure_rest_api.models import DataItem, User
+
+__all__ = ["create_app"]
+
+_MODELS = (DataItem, User)
+
+
+def create_app(config: type[Config] = Config) -> Flask:
+    """Create and configure a Flask application instance."""
+    app = Flask(__name__, instance_relative_config=True)
+    app.config.from_object(config)
+
+    db.init_app(app)
+
+    with app.app_context():
+        # Referencing the models makes their registration explicit before table creation.
+        _ = _MODELS
+        db.create_all()
+
+    @app.get("/health")
+    def health() -> tuple[dict[str, str], int]:
+        """Return a lightweight application health response."""
+        return {"status": "ok"}, 200
+
+    return app
