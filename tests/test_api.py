@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timedelta, timezone
 
+import jwt
 from werkzeug.security import generate_password_hash
 
 from secure_rest_api import create_app
-from secure_rest_api.config import Config
+from secure_rest_api.config import Config, ConfigurationError
 from secure_rest_api.extensions import db
 from secure_rest_api.models import User
 
@@ -88,6 +90,19 @@ class ApiTestCase(unittest.TestCase):
                     {"error": "Invalid username or password"},
                 )
 
+    def test_login_rejects_sql_injection_payload(self) -> None:
+        """Treat an SQL injection attempt as an ordinary invalid username."""
+        response = self.client.post(
+            "/auth/login",
+            json={"username": "' OR 1=1 --", "password": "anything"},
+        )
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(
+            response.get_json(),
+            {"error": "Invalid username or password"},
+        )
+
     def test_data_endpoint_requires_token(self) -> None:
         """Deny data access when a bearer token is missing."""
         response = self.client.get("/api/data")
@@ -102,6 +117,33 @@ class ApiTestCase(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 401)
+
+    def test_data_endpoint_rejects_expired_token(self) -> None:
+        """Deny data access after a token's expiry time."""
+        expired_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        token = jwt.encode(
+            {
+                "sub": "1",
+                "iat": expired_at - timedelta(minutes=30),
+                "exp": expired_at,
+                "iss": TestConfig.JWT_ISSUER,
+                "aud": TestConfig.JWT_AUDIENCE,
+                "jti": "expired-test-token",
+            },
+            TestConfig.JWT_SECRET_KEY,
+            algorithm="HS256",
+        )
+
+        response = self.client.get(
+            "/api/data",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(
+            response.get_json(),
+            {"error": "Token is invalid or expired"},
+        )
 
     def test_create_and_list_data(self) -> None:
         """Create an item and return it in the current user's list."""
@@ -140,6 +182,56 @@ class ApiTestCase(unittest.TestCase):
                     json=payload,
                 )
                 self.assertEqual(response.status_code, 400)
+
+    def test_data_output_escapes_html(self) -> None:
+        """Escape active HTML before returning user-controlled data."""
+        token = self.login()
+        headers = {"Authorization": f"Bearer {token}"}
+        payload = {
+            "title": "<script>alert(1)</script>",
+            "content": '<img src=x onerror="alert(1)">',
+        }
+
+        response = self.client.post("/api/data", headers=headers, json=payload)
+        body = response.get_json()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertNotIn("<script>", body["title"])
+        self.assertNotIn("<img", body["content"])
+        self.assertIn("&lt;script&gt;", body["title"])
+
+    def test_responses_include_security_headers(self) -> None:
+        """Attach browser hardening headers to every API response."""
+        response = self.client.get("/health")
+
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(response.headers["X-Frame-Options"], "DENY")
+        self.assertIn("default-src 'none'", response.headers["Content-Security-Policy"])
+
+    def test_oversized_request_is_rejected(self) -> None:
+        """Reject request bodies above the configured size limit."""
+        response = self.client.post(
+            "/auth/login",
+            data="x" * (TestConfig.MAX_CONTENT_LENGTH + 1),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.get_json(), {"error": "Request body is too large"})
+
+
+class ConfigurationTestCase(unittest.TestCase):
+    """Verify mandatory security configuration at startup."""
+
+    def test_missing_jwt_secret_prevents_startup(self) -> None:
+        """Refuse to start without a sufficiently long JWT secret."""
+
+        class UnsafeConfig(Config):
+            JWT_SECRET_KEY = None
+
+        with self.assertRaises(ConfigurationError):
+            create_app(UnsafeConfig)
 
 
 if __name__ == "__main__":
