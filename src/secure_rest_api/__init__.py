@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from flask import Flask
+from flask import Flask, Response
+from werkzeug.exceptions import RequestEntityTooLarge
 
 from secure_rest_api.auth import register_auth
 from secure_rest_api.config import Config, validate_security_config
@@ -24,6 +25,23 @@ def create_app(config: type[Config] = Config) -> Flask:
     db.init_app(app)
     register_auth(app)
     app.register_blueprint(data_blueprint)
+
+    @app.after_request
+    def add_security_headers(response: Response) -> Response:
+        """Apply restrictive headers suitable for a JSON-only API."""
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'none'; frame-ancestors 'none'"
+        )
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        return response
+
+    @app.errorhandler(RequestEntityTooLarge)
+    def request_too_large(_error: RequestEntityTooLarge) -> tuple[dict[str, str], int]:
+        """Return JSON when a request exceeds the configured size limit."""
+        return {"error": "Request body is too large"}, 413
 
     with app.app_context():
         # Referencing the models makes their registration explicit before table creation.

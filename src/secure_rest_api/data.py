@@ -6,6 +6,7 @@ from typing import cast
 
 from flask import Blueprint, g, request
 from flask.typing import ResponseReturnValue
+from markupsafe import escape
 
 from secure_rest_api.auth import login_required
 from secure_rest_api.extensions import db
@@ -18,8 +19,8 @@ def _serialize_item(item: DataItem) -> dict[str, int | str]:
     """Convert a data item to its JSON response representation."""
     return {
         "id": item.id,
-        "title": item.title,
-        "content": item.content,
+        "title": str(escape(item.title)),
+        "content": str(escape(item.content)),
         "created_at": item.created_at.isoformat(),
     }
 
