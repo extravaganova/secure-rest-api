@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from flask import Flask
 
+from secure_rest_api.auth import register_auth
 from secure_rest_api.config import Config
 from secure_rest_api.extensions import db
 from secure_rest_api.models import DataItem, User
@@ -19,6 +20,7 @@ def create_app(config: type[Config] = Config) -> Flask:
     app.config.from_object(config)
 
     db.init_app(app)
+    register_auth(app)
 
     with app.app_context():
         # Referencing the models makes their registration explicit before table creation.

@@ -14,5 +14,8 @@ class Config:
         "sqlite:///secure_rest_api.db",
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "change-me-in-production")
+    JWT_SECRET_KEY = os.getenv(
+        "JWT_SECRET_KEY",
+        "development-only-secret-change-me",
+    )
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=30)
