@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from functools import wraps
 from typing import Any, Callable, TypeVar, cast
+from uuid import uuid4
 
 import click
 import jwt
@@ -28,6 +29,9 @@ def _create_access_token(user: User) -> str:
         "username": user.username,
         "iat": issued_at,
         "exp": expires_at,
+        "iss": current_app.config["JWT_ISSUER"],
+        "aud": current_app.config["JWT_AUDIENCE"],
+        "jti": str(uuid4()),
     }
     return jwt.encode(
         payload,
@@ -51,6 +55,11 @@ def login_required(view: RouteFunction) -> RouteFunction:
                 token,
                 current_app.config["JWT_SECRET_KEY"],
                 algorithms=["HS256"],
+                audience=current_app.config["JWT_AUDIENCE"],
+                issuer=current_app.config["JWT_ISSUER"],
+                options={
+                    "require": ["sub", "iat", "exp", "iss", "aud", "jti"],
+                },
             )
             user_id = int(payload["sub"])
         except (jwt.PyJWTError, KeyError, TypeError, ValueError):
@@ -100,19 +109,25 @@ def login() -> ResponseReturnValue:
 )
 def create_user_command(username: str, password: str) -> None:
     """Create a local API user with a securely hashed password."""
+    normalized_username = username.strip()
+    if not normalized_username or len(normalized_username) > 80:
+        raise click.ClickException("Username must contain between 1 and 80 characters")
+    if len(password) < 12:
+        raise click.ClickException("Password must contain at least 12 characters")
+
     existing_user = db.session.execute(
-        db.select(User).where(User.username == username),
+        db.select(User).where(User.username == normalized_username),
     ).scalar_one_or_none()
     if existing_user is not None:
-        raise click.ClickException(f"User {username!r} already exists")
+        raise click.ClickException(f"User {normalized_username!r} already exists")
 
     user = User(
-        username=username,
+        username=normalized_username,
         password_hash=generate_password_hash(password, method="scrypt"),
     )
     db.session.add(user)
     db.session.commit()
-    click.echo(f"Created user {username!r}")
+    click.echo(f"Created user {normalized_username!r}")
 
 
 def register_auth(app: Flask) -> None:
