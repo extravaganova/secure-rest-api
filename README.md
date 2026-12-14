@@ -132,6 +132,37 @@ Workflow `.github/workflows/ci.yml` автоматически запускае�
 `pip-audit.json` в разделе Artifacts на 30 дней. Найденная уязвимость или ошибка
 теста завершает соответствующее задание с ошибкой.
 
+Последний успешный запуск: [CI and security checks #2](https://github.com/extravaganova/secure-rest-api/actions/runs/49268877434).
+
+### Результаты SAST/SCA
+
+![Успешный запуск GitHub Actions](docs/images/ci-success.png)
+
+![Отчёт Bandit](docs/images/bandit-report.png)
+
+![Отчёт pip-audit](docs/images/pip-audit-report.png)
+
+## Ручное тестирование
+
+API протестирован локально через `curl` с отдельной SQLite-базой:
+
+| Проверка | Результат |
+| --- | --- |
+| `GET /api/data` без JWT | `401 Unauthorized` |
+| `POST /auth/login` с правильными данными | `200 OK`, получен JWT |
+| `POST /api/data` с JWT | `201 Created` |
+| `GET /api/data` с JWT | `200 OK`, созданная запись возвращена |
+
+![Результаты ручного тестирования](docs/images/manual-api-test.png)
+
+Подробные команды и ответы приведены в
+[протоколе ручного тестирования](docs/MANUAL_TESTING.md).
+
+## Отчёт
+
+- [Редактируемый DOCX](output/Ваганова_Мария_Александровна_ИБ_ЛР1.docx)
+- [Итоговый PDF](output/pdf/Ваганова_Мария_Александровна_ИБ_ЛР1.pdf)
+
 ## Лицензия
 
 Проект распространяется по лицензии MIT.
