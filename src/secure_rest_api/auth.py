@@ -18,6 +18,7 @@ from secure_rest_api.models import User
 
 auth_blueprint = Blueprint("auth", __name__, url_prefix="/auth")
 RouteFunction = TypeVar("RouteFunction", bound=Callable[..., ResponseReturnValue])
+BEARER_SCHEME = "Bearer"
 
 
 def _create_access_token(user: User) -> str:
@@ -95,7 +96,7 @@ def login() -> ResponseReturnValue:
 
     return {
         "access_token": _create_access_token(user),
-        "token_type": "Bearer",
+        "token_type": BEARER_SCHEME,
     }, 200
 
 
